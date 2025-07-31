@@ -1,9 +1,12 @@
-# Data Fetcher Query Analysis
+# Data Fetcher Query Analysis (Updated)
 
 ## Overview
 The data_fetcher.py script uses dual database connections:
 - **Redshift**: For division data (from dbt_prod.flex_watch_divisions_over_games)
 - **MySQL**: For all other data (teams, players, tracked actions)
+
+## Important Discovery
+Based on testing with division 19068, we found that the `division_members` table contains only staff/administrative users (e.g., 2 members), not all players (e.g., 98 players across teams). This affects how tracked actions should be queried.
 
 ## Query Inventory
 
@@ -111,6 +114,9 @@ GROUP BY division_id
 - Dummy players: Find their first parent (MIN related_user_id) and count distinct parents
 
 ### 4. MySQL Queries - Tracked Actions Flags
+
+**IMPORTANT UPDATE**: The current implementation uses `division_teams → team_players → tracked_actions` to find actions by ALL players in the division. An alternative approach using `division_members → tracked_actions` would only capture actions by staff/admin users (typically 2-3 per division vs 50-100 players).
+
 **Location**: `fetch_tracked_actions_flags_from_mysql()` (lines 249-327)
 **Purpose**: Get various activity flags for each division
 
@@ -149,6 +155,8 @@ AND ta.action_name LIKE '%%Players Added%%'
 AND ta.creation_time >= '2025-06-01'
 ```
 
+**Known Issue**: Action names might be singular ("Player Added") not plural
+
 #### 4d. Added Players Team Page
 ```sql
 SELECT DISTINCT dtm.division_id
@@ -161,6 +169,8 @@ AND ta.action_name LIKE '%%Players Added%%'
 AND ta.creation_time >= '2025-06-01'
 ```
 
+**Known Issue**: Should check for both "Player Added" and "Players Added"
+
 #### 4e. Bot Contacted
 ```sql
 SELECT DISTINCT acting_division_id
@@ -170,6 +180,8 @@ AND action_category = 'Owner Onboarding Bot'
 AND creation_time >= '2025-06-01'
 ```
 
+**Note**: This query directly uses `acting_division_id`, not going through teams/players
+
 #### 4f. Lock Games Modal
 ```sql
 SELECT DISTINCT dtm.division_id
@@ -177,6 +189,22 @@ FROM division_teams dtm
 INNER JOIN tracked_actions ta ON dtm.team_id = ta.target_team_id
 WHERE dtm.division_id IN ({placeholders})
 AND ta.action_category = 'Lock Games Modal'
+AND ta.creation_time >= '2025-06-01'
+```
+
+**Note**: This looks at `target_team_id` to find actions targeting teams in the division
+
+## Alternative Query Approach Using Division Members
+
+If you want to track actions by division staff/admins only (not all players):
+
+```sql
+-- Example: Owner Onboarding by Division Members
+SELECT DISTINCT dm.division_id
+FROM division_members dm
+INNER JOIN tracked_actions ta ON dm.user_id = ta.acting_user_id
+WHERE dm.division_id IN ({placeholders})
+AND ta.action_category = 'Owner Onboarding Flow'
 AND ta.creation_time >= '2025-06-01'
 ```
 
@@ -240,10 +268,33 @@ AND ta.creation_time >= '2025-06-01'
 4. **Performance Consideration**: Multiple separate queries to MySQL for tracked actions (could be combined)
 5. **Data Cohorts**: Families grouped into: 0, 1-2, 3-4, 5-6, 7+ families
 
-## Potential Issues to Test
+## Discovered Issues Through Testing
 
-1. **Dummy Player Logic**: The Apps method uses email patterns to identify dummy players
-2. **Parent Relationship**: Uses MIN(related_user_id) - is this always correct?
-3. **Active Player Filtering**: `is_active = 1` and `is_follower = 0`
-4. **Date Boundaries**: Hard-coded date filters
-5. **Null Handling**: Various null checks throughout
+1. **Action Name Variations**:
+   - "Player Added Via Email" vs "Players Added" 
+   - Queries should use `LIKE '%Player Added%' OR LIKE '%Players Added%'`
+
+2. **Division Members vs Team Players**:
+   - `division_members` table contains only staff/admins (~2 per division)
+   - `team_players` contains all players (~50-100 per division)
+   - Choice affects which actions are captured
+
+3. **Actual Tracked Action Names Found**:
+   - "Lock Games Modal - Lock Games Modal Shown"
+   - "Lock Games Modal - User X Clicked"
+   - "Team Page - Player Added Via Email"
+   - "Team Page - Clicked on Add Players Manually"
+   - "Team Page - User Clicked Add player(s)"
+
+## Recommendations
+
+1. **Clarify Intent**: Decide whether to track actions by:
+   - All players in division (current approach)
+   - Only division staff/admins (division_members approach)
+   - Both (UNION approach)
+
+2. **Fix Action Name Matching**: Update queries to handle singular/plural variations
+
+3. **Consolidate Queries**: Combine the 6 tracked action queries into 1-2 queries for better performance
+
+4. **Add Validation**: Verify that division_members and team_players represent the intended user sets

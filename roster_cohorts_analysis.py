@@ -5,6 +5,8 @@ Generates interactive HTML visualization of roster cohorts over time
 """
 
 import json
+import os
+import shutil
 from datetime import datetime, timedelta
 from data_fetcher import fetch_complete_data_with_filters
 
@@ -68,14 +70,52 @@ def generate_html_fixed(all_divisions):
         template[months_end:]
     )
     
-    # Generate timestamp
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_file = f"roster_cohorts_{timestamp}.html"
+    # Clean up old timestamped HTML files
+    import glob
+    old_files = glob.glob('roster_cohorts_*.html')
+    if old_files:
+        print(f"\nCleaning up {len(old_files)} old HTML files...")
+        for old_file in old_files:
+            try:
+                os.remove(old_file)
+                print(f"  Deleted: {old_file}")
+            except Exception as e:
+                print(f"  Error deleting {old_file}: {e}")
     
-    with open(output_file, 'w') as f:
+    # Archive existing index.html if it exists
+    if os.path.exists('index.html'):
+        # Create archive folder if it doesn't exist
+        archive_folder = 'archive'
+        if not os.path.exists(archive_folder):
+            os.makedirs(archive_folder)
+            print(f"Created archive folder: {archive_folder}")
+        
+        # Get creation time of current index.html
+        try:
+            # Try to get creation time (birth time)
+            stat = os.stat('index.html')
+            if hasattr(stat, 'st_birthtime'):
+                creation_time = datetime.fromtimestamp(stat.st_birthtime)
+            else:
+                # Fall back to modification time if creation time not available
+                creation_time = datetime.fromtimestamp(stat.st_mtime)
+        except:
+            # If all else fails, use current time
+            creation_time = datetime.now()
+        
+        # Format filename with creation timestamp
+        archive_filename = creation_time.strftime("roster_cohorts_%Y%m%d_%H%M%S.html")
+        archive_path = os.path.join(archive_folder, archive_filename)
+        
+        # Move current index.html to archive
+        shutil.move('index.html', archive_path)
+        print(f"Archived existing index.html to: {archive_path}")
+    
+    # Write new content to index.html
+    with open('index.html', 'w') as f:
         f.write(html_content)
     
-    return output_file
+    return 'index.html'
 
 def main():
     """Main execution function"""
@@ -95,7 +135,8 @@ def main():
             total_divisions = len(all_divisions)
             print(f"\n📈 Summary:")
             print(f"• Total divisions loaded: {total_divisions}")
-            print(f"\n🌐 Open the HTML file in your browser")
+            print(f"\n🌐 Open index.html in your browser to view the latest results")
+            print(f"📁 Previous versions are saved in the archive folder")
     else:
         print("❌ Failed to fetch data")
 
