@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)",
+      "Bash(python:*)",
+      "Bash(PYTHONPATH=. python shadcn_style_matrix_with_deltas.py)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_105748.html)",
+      "Bash(rm:*)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_112452.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_113423.html)",
+      "Bash(mv:*)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_115441.html)",
+      "Bash(chmod:*)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_134458.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_135051.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_135536.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_135906.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_140353.html)",
+      "Bash(PYTHONPATH=. python debug_weeks.py)",
+      "Bash(cp:*)",
+      "Bash(find:*)",
+      "Bash(mkdir:*)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_235106.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250730_235730.html)",
+      "Bash(open test/debug_team_counting.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250731_001555.html)",
+      "Bash(grep:*)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250731_002315.html)",
+      "Bash(open test/test_set_logic.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250731_002808.html)",
+      "Bash(open roster_cohort_matrix_shadcn_deltas_20250731_003609.html)",
+      "Bash(awk:*)",
+      "Bash(sed:*)",
+      "Bash(open roster_cohort_matrix_fixed_20250731_004408.html)"
+    ],
+    "deny": []
+  }
+}
