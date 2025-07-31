@@ -214,6 +214,14 @@
         .teams-table tr:last-child td {
             border-bottom: none;
         }
+        
+        .team-warning {
+            background-color: rgba(243, 92, 43, 0.1) !important;
+        }
+        
+        tbody tr:nth-child(even).team-warning {
+            background-color: rgba(243, 92, 43, 0.2) !important;
+        }
     </style>
 </head>
 <body class="bg-gray-50">
@@ -963,8 +971,12 @@
                     
                     teamsArray.forEach(team => {
                         const maintenanceUrl = `https://teams.traceup.com/maintenance/team?team_id=${team.team_id}&sport_type=soccer`;
+                        const currentFamilies = currentQueryMethod === 'apps' ? team.num_families_apps : team.num_families_juan;
+                        const needsWarning = team.num_games >= 4 && currentFamilies < 7;
+                        const rowClass = needsWarning ? ' class="team-warning"' : '';
+                        
                         teamsTableHTML += 
-                            '<tr>' +
+                            '<tr' + rowClass + '>' +
                                 '<td>' +
                                     '<div class="flex items-center justify-between">' +
                                         '<a href="' + maintenanceUrl + '" target="_blank" class="font-mono text-sm">' + team.team_id + '</a>' +
@@ -977,7 +989,7 @@
                                     '</div>' +
                                 '</td>' +
                                 '<td class="text-center">' + team.num_games + '</td>' +
-                                '<td class="text-center">' + (currentQueryMethod === 'apps' ? team.num_families_apps : team.num_families_juan) + '</td>' +
+                                '<td class="text-center">' + currentFamilies + '</td>' +
                             '</tr>';
                     });
                     
