@@ -222,6 +222,17 @@
         tbody tr:nth-child(even).team-warning {
             background-color: rgba(243, 92, 43, 0.2) !important;
         }
+        
+        /* Filter tab buttons */
+        #didTab, #didNotTab {
+            transition: all 0.2s ease;
+            border-bottom-width: 2px;
+            border-bottom-color: transparent;
+        }
+        
+        #didTab:focus, #didNotTab:focus {
+            outline: none;
+        }
     </style>
 </head>
 <body class="bg-gray-50">
@@ -294,30 +305,41 @@
                             <!-- Filters -->
                             <div>
                                 <h3 class="text-sm font-semibold mb-3">Filters</h3>
+                                
+                                <!-- Filter Tabs -->
+                                <div class="flex border-b border-gray-200 mb-3">
+                                    <button id="didTab" class="px-4 py-2 text-sm font-medium border-b-2 border-gray-900 text-gray-900" onclick="switchFilterTab('did')">
+                                        Did
+                                    </button>
+                                    <button id="didNotTab" class="px-4 py-2 text-sm font-medium text-gray-500 hover:text-gray-700" onclick="switchFilterTab('didNot')">
+                                        Did Not
+                                    </button>
+                                </div>
+                                
                                 <div class="space-y-3">
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="ownerOnboardingCheckbox" onchange="toggleFilter('owner_onboarding', this.checked)" class="mt-0.5">
-                                        <span class="text-sm">Visited Owner Onboarding Flow</span>
+                                        <span class="text-sm" id="ownerOnboardingLabel">Visit owner onboarding</span>
                                     </label>
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="finishedOnboardingCheckbox" onchange="toggleFilter('finished_onboarding', this.checked)" class="mt-0.5">
-                                        <span class="text-sm">Finished Owner Onboarding</span>
+                                        <span class="text-sm" id="finishedOnboardingLabel">Finish owner onboarding</span>
                                     </label>
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="addedPlayersOnboardingCheckbox" onchange="toggleFilter('added_players_onboarding', this.checked)" class="mt-0.5">
-                                        <span class="text-sm">Added Players on Onboarding</span>
+                                        <span class="text-sm" id="addedPlayersOnboardingLabel">Add players on onboarding</span>
                                     </label>
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="addedPlayersTeamPageCheckbox" onchange="toggleFilter('added_players_team_page', this.checked)" class="mt-0.5">
-                                        <span class="text-sm">Added Players on Team Page</span>
+                                        <span class="text-sm" id="addedPlayersTeamPageLabel">Add players on team page</span>
                                     </label>
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="botContactedCheckbox" onchange="toggleFilter('bot_contacted', this.checked)" class="mt-0.5">
-                                        <span class="text-sm">Contacted by Bot</span>
+                                        <span class="text-sm" id="botContactedLabel">Get contacted by bot</span>
                                     </label>
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="lockGamesModalCheckbox" onchange="toggleFilter('lock_games_modal', this.checked)" class="mt-0.5">
-                                        <span class="text-sm">Lock games modal</span>
+                                        <span class="text-sm" id="lockGamesModalLabel">See lock games modal</span>
                                     </label>
                                 </div>
                                 <div class="mt-4 pt-4 border-t">
@@ -385,6 +407,7 @@
         const familyCohorts = ["1-2 families", "3-4 families", "5-6 families", "7+ families"];
         
         let currentFilters = {};
+        let currentFilterMode = 'did';  // 'did' or 'didNot'
         let currentTimeView = 'weekly';
         let currentQueryMethod = 'apps';  // Default to Apps method
         let showBulkDivisions = false;  // Default to Bulk Off
@@ -403,24 +426,47 @@
                     return false;
                 }
                 
-                // Apply other filters
-                if (currentFilters.owner_onboarding && !division.visited_owner_onboarding) {
-                    return false;
-                }
-                if (currentFilters.finished_onboarding && !division.finished_owner_onboarding) {
-                    return false;
-                }
-                if (currentFilters.added_players_onboarding && !division.added_players_onboarding) {
-                    return false;
-                }
-                if (currentFilters.added_players_team_page && !division.added_players_team_page) {
-                    return false;
-                }
-                if (currentFilters.bot_contacted && !division.bot_contacted) {
-                    return false;
-                }
-                if (currentFilters.lock_games_modal && !division.lock_games_modal) {
-                    return false;
+                // Apply filters based on current mode (did vs did not)
+                if (currentFilterMode === 'did') {
+                    // "Did" mode - show only divisions that match
+                    if (currentFilters.owner_onboarding && !division.visited_owner_onboarding) {
+                        return false;
+                    }
+                    if (currentFilters.finished_onboarding && !division.finished_owner_onboarding) {
+                        return false;
+                    }
+                    if (currentFilters.added_players_onboarding && !division.added_players_onboarding) {
+                        return false;
+                    }
+                    if (currentFilters.added_players_team_page && !division.added_players_team_page) {
+                        return false;
+                    }
+                    if (currentFilters.bot_contacted && !division.bot_contacted) {
+                        return false;
+                    }
+                    if (currentFilters.lock_games_modal && !division.lock_games_modal) {
+                        return false;
+                    }
+                } else {
+                    // "Did Not" mode - show only divisions that DON'T match
+                    if (currentFilters.owner_onboarding && division.visited_owner_onboarding) {
+                        return false;
+                    }
+                    if (currentFilters.finished_onboarding && division.finished_owner_onboarding) {
+                        return false;
+                    }
+                    if (currentFilters.added_players_onboarding && division.added_players_onboarding) {
+                        return false;
+                    }
+                    if (currentFilters.added_players_team_page && division.added_players_team_page) {
+                        return false;
+                    }
+                    if (currentFilters.bot_contacted && division.bot_contacted) {
+                        return false;
+                    }
+                    if (currentFilters.lock_games_modal && division.lock_games_modal) {
+                        return false;
+                    }
                 }
                 return true;
             });
@@ -784,8 +830,42 @@
             if (activeFilters.length === 0) {
                 document.getElementById('filterStatus').textContent = 'No filters applied';
             } else {
-                document.getElementById('filterStatus').textContent = activeFilters.length + ' filter(s) active - showing % point changes';
+                const modeText = currentFilterMode === 'did' ? 'Did' : 'Did Not';
+                document.getElementById('filterStatus').textContent = activeFilters.length + ' ' + modeText + ' filter(s) active - showing % point changes';
             }
+        }
+        
+        function switchFilterTab(mode) {
+            currentFilterMode = mode;
+            
+            // Update tab styling
+            const didTab = document.getElementById('didTab');
+            const didNotTab = document.getElementById('didNotTab');
+            
+            if (mode === 'did') {
+                didTab.className = 'px-4 py-2 text-sm font-medium border-b-2 border-gray-900 text-gray-900';
+                didNotTab.className = 'px-4 py-2 text-sm font-medium text-gray-500 hover:text-gray-700';
+            } else {
+                didNotTab.className = 'px-4 py-2 text-sm font-medium border-b-2 border-gray-900 text-gray-900';
+                didTab.className = 'px-4 py-2 text-sm font-medium text-gray-500 hover:text-gray-700';
+            }
+            
+            // Update filter labels
+            const labels = {
+                ownerOnboardingLabel: 'Visit owner onboarding',
+                finishedOnboardingLabel: 'Finish owner onboarding',
+                addedPlayersOnboardingLabel: 'Add players on onboarding',
+                addedPlayersTeamPageLabel: 'Add players on team page',
+                botContactedLabel: 'Get contacted by bot',
+                lockGamesModalLabel: 'See lock games modal'
+            };
+            
+            Object.entries(labels).forEach(([id, text]) => {
+                document.getElementById(id).textContent = text;
+            });
+            
+            // Update the matrix to reflect the new filter mode
+            updateMatrix();
         }
         
         function toggleFilter(filterName, isActive) {
