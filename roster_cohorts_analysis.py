@@ -70,6 +70,11 @@ def generate_html_fixed(all_divisions):
         template[months_end:]
     )
     
+    # Replace the generation date placeholder with current date/time
+    current_datetime = datetime.now()
+    formatted_date = current_datetime.strftime("%B %d, %Y at %I:%M %p")
+    html_content = html_content.replace('{GENERATION_DATE}', formatted_date)
+    
     # Clean up old timestamped HTML files
     import glob
     old_files = glob.glob('roster_cohorts_*.html')
