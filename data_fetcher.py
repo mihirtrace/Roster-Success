@@ -136,6 +136,39 @@ def fetch_divisions_from_redshift(redshift_conn):
     
     return divisions
 
+def fetch_division_status_from_mysql(mysql_conn, division_ids):
+    """Fetch division content_access status from MySQL"""
+    if not division_ids:
+        return {}
+    
+    cursor = mysql_conn.cursor()
+    
+    # Create placeholders for the query
+    placeholders = ','.join(['%s'] * len(division_ids))
+    query = f"""
+    SELECT 
+        division_id,
+        content_access
+    FROM divisions
+    WHERE division_id IN ({placeholders})
+    """
+    
+    cursor.execute(query, division_ids)
+    results = cursor.fetchall()
+    cursor.close()
+    
+    # Create dictionary with status
+    division_status = {}
+    for row in results:
+        content_access = row[1]
+        # Active if auto_allowed or manual_allowed, Inactive otherwise
+        if content_access in ['auto_allowed', 'manual_allowed']:
+            division_status[row[0]] = 'active'
+        else:
+            division_status[row[0]] = 'inactive'
+    
+    return division_status
+
 def fetch_division_teams_from_mysql(mysql_conn, division_ids):
     """Fetch division teams mapping from MySQL"""
     if not division_ids:
@@ -238,7 +271,7 @@ def fetch_apps_family_counts_from_mysql(mysql_conn, division_ids):
 def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     """Fetch tracked actions flags from MySQL"""
     if not division_ids:
-        return {}, {}, {}, {}, {}, {}
+        return {}, {}, {}, {}, {}, {}, {}, {}
     
     cursor = mysql_conn.cursor()
     
@@ -323,9 +356,37 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     cursor.execute(query6, division_ids)
     lock_games_modal = set(row[0] for row in cursor.fetchall())
     
+    # Onboarding A divisions (action_group = 'A')
+    query7 = f"""
+    SELECT DISTINCT dtm.division_id
+    FROM division_teams dtm
+    INNER JOIN team_players tp ON dtm.team_id = tp.team_id
+    INNER JOIN tracked_actions ta ON tp.user_id = ta.acting_user_id
+    WHERE dtm.division_id IN ({placeholders})
+    AND ta.action_category = 'Owner Onboarding Flow'
+    AND ta.action_group = 'A'
+    AND ta.creation_time >= '2025-06-01'
+    """
+    cursor.execute(query7, division_ids)
+    onboarding_a = set(row[0] for row in cursor.fetchall())
+    
+    # Onboarding B divisions (action_group = 'B')
+    query8 = f"""
+    SELECT DISTINCT dtm.division_id
+    FROM division_teams dtm
+    INNER JOIN team_players tp ON dtm.team_id = tp.team_id
+    INNER JOIN tracked_actions ta ON tp.user_id = ta.acting_user_id
+    WHERE dtm.division_id IN ({placeholders})
+    AND ta.action_category = 'Owner Onboarding Flow'
+    AND ta.action_group = 'B'
+    AND ta.creation_time >= '2025-06-01'
+    """
+    cursor.execute(query8, division_ids)
+    onboarding_b = set(row[0] for row in cursor.fetchall())
+    
     cursor.close()
     
-    return owner_onboarding, finished_onboarding, added_players_onboarding, added_players_team_page, bot_contacted, lock_games_modal
+    return owner_onboarding, finished_onboarding, added_players_onboarding, added_players_team_page, bot_contacted, lock_games_modal, onboarding_a, onboarding_b
 
 def fetch_complete_data_with_both_methods():
     """Fetch all division data with filter metadata and both family counting methods"""
@@ -346,22 +407,28 @@ def fetch_complete_data_with_both_methods():
         division_ids = list(divisions.keys())
         print(f"Found {len(division_ids)} divisions")
         
-        # 2. Fetch division teams from MySQL
+        # 2. Fetch division status from MySQL
+        spinner = Spinner("Fetching division status from MySQL")
+        spinner.start()
+        division_status = fetch_division_status_from_mysql(mysql_conn, division_ids)
+        spinner.stop()
+        
+        # 3. Fetch division teams from MySQL
         spinner = Spinner("Fetching teams from MySQL")
         spinner.start()
         division_teams = fetch_division_teams_from_mysql(mysql_conn, division_ids)
         spinner.stop()
         
-        # 3. Fetch Apps family counts from MySQL
+        # 4. Fetch Apps family counts from MySQL
         spinner = Spinner("Fetching Apps family counts from MySQL")
         spinner.start()
         apps_counts = fetch_apps_family_counts_from_mysql(mysql_conn, division_ids)
         spinner.stop()
         
-        # 4. Fetch tracked actions flags from MySQL
+        # 5. Fetch tracked actions flags from MySQL
         spinner = Spinner("Fetching tracked actions from MySQL")
         spinner.start()
-        owner_onboarding, finished_onboarding, added_players_onboarding, added_players_team_page, bot_contacted, lock_games_modal = \
+        owner_onboarding, finished_onboarding, added_players_onboarding, added_players_team_page, bot_contacted, lock_games_modal, onboarding_a, onboarding_b = \
             fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids)
         spinner.stop()
         
@@ -401,12 +468,15 @@ def fetch_complete_data_with_both_methods():
                 'num_families_juan': num_families_juan,
                 'num_families_apps': num_families_apps,
                 'game_status': div_data['game_status'],
+                'division_status': division_status.get(division_id, 'inactive'),
                 'visited_owner_onboarding': division_id in owner_onboarding,
                 'finished_owner_onboarding': division_id in finished_onboarding,
                 'added_players_onboarding': division_id in added_players_onboarding,
                 'added_players_team_page': division_id in added_players_team_page,
                 'bot_contacted': division_id in bot_contacted,
                 'lock_games_modal': division_id in lock_games_modal,
+                'onboarding_a': division_id in onboarding_a,
+                'onboarding_b': division_id in onboarding_b,
                 'is_bulk': div_data['is_bulk'],
                 'teams': teams
             })

@@ -31,7 +31,8 @@
       "Bash(open roster_cohort_matrix_shadcn_deltas_20250731_003609.html)",
       "Bash(awk:*)",
       "Bash(sed:*)",
-      "Bash(open roster_cohort_matrix_fixed_20250731_004408.html)"
+      "Bash(open roster_cohort_matrix_fixed_20250731_004408.html)",
+      "Bash(open test_filter.html)"
     ],
     "deny": []
   }

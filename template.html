@@ -285,6 +285,23 @@
                                 </p>
                             </div>
                             
+                            <!-- Division Status Toggle -->
+                            <div class="mb-6">
+                                <h3 class="text-sm font-semibold mb-3">Division Status</h3>
+                                <div class="toggle-group">
+                                    <button class="toggle-button active" id="statusActiveToggle" onclick="setStatusFilter('active')">
+                                        Active
+                                    </button>
+                                    <button class="toggle-button" id="statusInactiveToggle" onclick="setStatusFilter('inactive')">
+                                        Inactive
+                                    </button>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-2">
+                                    Active: auto_allowed or manual_allowed<br>
+                                    Inactive: auto_denied or manual_denied
+                                </p>
+                            </div>
+                            
                             <!-- Bulk Filter Toggle -->
                             <div class="mb-6">
                                 <h3 class="text-sm font-semibold mb-3">Bulk Divisions</h3>
@@ -340,6 +357,14 @@
                                     <label class="flex items-start space-x-2 cursor-pointer">
                                         <input type="checkbox" id="lockGamesModalCheckbox" onchange="toggleFilter('lock_games_modal', this.checked)" class="mt-0.5">
                                         <span class="text-sm" id="lockGamesModalLabel">See lock games modal</span>
+                                    </label>
+                                    <label class="flex items-start space-x-2 cursor-pointer">
+                                        <input type="checkbox" id="onboardingACheckbox" onchange="toggleFilter('onboarding_a', this.checked)" class="mt-0.5">
+                                        <span class="text-sm" id="onboardingALabel">Onboarding A</span>
+                                    </label>
+                                    <label class="flex items-start space-x-2 cursor-pointer">
+                                        <input type="checkbox" id="onboardingBCheckbox" onchange="toggleFilter('onboarding_b', this.checked)" class="mt-0.5">
+                                        <span class="text-sm" id="onboardingBLabel">Onboarding B</span>
                                     </label>
                                 </div>
                                 <div class="mt-4 pt-4 border-t">
@@ -411,6 +436,7 @@
         let currentTimeView = 'weekly';
         let currentQueryMethod = 'apps';  // Default to Apps method
         let showBulkDivisions = false;  // Default to Bulk Off
+        let divisionStatusFilter = 'active';  // 'active' or 'inactive' - default to active
         let selectedCell = null;
         let selectedCellInfo = null;
         let selectedCellDivisions = null;
@@ -423,6 +449,14 @@
             return allDivisions.filter(division => {
                 // Apply bulk filter
                 if (!showBulkDivisions && division.is_bulk) {
+                    return false;
+                }
+                
+                // Apply division status filter
+                if (divisionStatusFilter === 'active' && division.division_status !== 'active') {
+                    return false;
+                }
+                if (divisionStatusFilter === 'inactive' && division.division_status !== 'inactive') {
                     return false;
                 }
                 
@@ -447,6 +481,12 @@
                     if (currentFilters.lock_games_modal && !division.lock_games_modal) {
                         return false;
                     }
+                    if (currentFilters.onboarding_a && !division.onboarding_a) {
+                        return false;
+                    }
+                    if (currentFilters.onboarding_b && !division.onboarding_b) {
+                        return false;
+                    }
                 } else {
                     // "Did Not" mode - show only divisions that DON'T match
                     if (currentFilters.owner_onboarding && division.visited_owner_onboarding) {
@@ -467,6 +507,12 @@
                     if (currentFilters.lock_games_modal && division.lock_games_modal) {
                         return false;
                     }
+                    if (currentFilters.onboarding_a && division.onboarding_a) {
+                        return false;
+                    }
+                    if (currentFilters.onboarding_b && division.onboarding_b) {
+                        return false;
+                    }
                 }
                 return true;
             });
@@ -481,6 +527,14 @@
             allDivisions.forEach(division => {
                 // Skip bulk divisions if bulk filter is off
                 if (!showBulkDivisions && division.is_bulk) {
+                    return;
+                }
+                
+                // Skip divisions based on status filter
+                if (divisionStatusFilter === 'active' && division.division_status !== 'active') {
+                    return;
+                }
+                if (divisionStatusFilter === 'inactive' && division.division_status !== 'inactive') {
                     return;
                 }
                 
@@ -532,6 +586,14 @@
             allDivisions.forEach(division => {
                 // Skip bulk divisions if bulk filter is off
                 if (!showBulkDivisions && division.is_bulk) {
+                    return;
+                }
+                
+                // Skip divisions based on status filter
+                if (divisionStatusFilter === 'active' && division.division_status !== 'active') {
+                    return;
+                }
+                if (divisionStatusFilter === 'inactive' && division.division_status !== 'inactive') {
                     return;
                 }
                 
@@ -857,7 +919,9 @@
                 addedPlayersOnboardingLabel: 'Add players on onboarding',
                 addedPlayersTeamPageLabel: 'Add players on team page',
                 botContactedLabel: 'Get contacted by bot',
-                lockGamesModalLabel: 'See lock games modal'
+                lockGamesModalLabel: 'See lock games modal',
+                onboardingALabel: 'Onboarding A',
+                onboardingBLabel: 'Onboarding B'
             };
             
             Object.entries(labels).forEach(([id, text]) => {
@@ -933,6 +997,37 @@
                         (division.family_cohort_apps || division.family_cohort) : 
                         (division.family_cohort_juan || division.family_cohort);
                     return timeKey === selectedCellInfo.week && cohort === selectedCellInfo.cohort;
+                });
+                updateSidebarForCell(selectedCell, currentCellDivisions);
+            }
+        }
+        
+        function setStatusFilter(status) {
+            divisionStatusFilter = status;
+            
+            // Update toggle button states
+            document.getElementById('statusActiveToggle').classList.remove('active');
+            document.getElementById('statusInactiveToggle').classList.remove('active');
+            
+            if (status === 'active') {
+                document.getElementById('statusActiveToggle').classList.add('active');
+            } else if (status === 'inactive') {
+                document.getElementById('statusInactiveToggle').classList.add('active');
+            }
+            
+            // Recalculate baseline data with new status filter
+            calculateBaselineData();
+            
+            // Update the matrix
+            updateMatrix();
+            
+            // If a cell was selected, update the sidebar with the new filtered data
+            if (selectedCell && selectedCellInfo) {
+                const filteredDivisions = getFilteredDivisions();
+                const currentCellDivisions = filteredDivisions.filter(d => {
+                    const weekMatches = currentTimeView === 'weekly' ? d.week === selectedCellInfo.week : d.month === selectedCellInfo.month;
+                    const familyMatches = currentQueryMethod === 'juan' ? d.family_cohort_juan === selectedCellInfo.cohort : d.family_cohort_apps === selectedCellInfo.cohort;
+                    return weekMatches && familyMatches;
                 });
                 updateSidebarForCell(selectedCell, currentCellDivisions);
             }

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Division Status Filter</title>
+</head>
+<body>
+    <h1>Testing Division Status Filter</h1>
+    <button onclick="testFilter('active')">Test Active Filter</button>
+    <button onclick="testFilter('inactive')">Test Inactive Filter</button>
+    <div id="results"></div>
+
+    <script>
+        // Sample data from the actual HTML
+        const allDivisions = [
+            {"division_id": 20153, "division_status": "active", "week": "07/21"},
+            {"division_id": 20154, "division_status": "active", "week": "07/21"},
+            {"division_id": 20155, "division_status": "inactive", "week": "07/21"},
+            {"division_id": 20158, "division_status": "active", "week": "Not Started"},
+            {"division_id": 20161, "division_status": "inactive", "week": "Not Started"}
+        ];
+
+        function testFilter(status) {
+            let divisionStatusFilter = status;
+            
+            const filtered = allDivisions.filter(division => {
+                // Apply division status filter
+                if (divisionStatusFilter === 'active' && division.division_status !== 'active') {
+                    return false;
+                }
+                if (divisionStatusFilter === 'inactive' && division.division_status !== 'inactive') {
+                    return false;
+                }
+                return true;
+            });
+
+            const results = document.getElementById('results');
+            results.innerHTML = `
+                <h2>Filter: ${status}</h2>
+                <p>Total divisions: ${allDivisions.length}</p>
+                <p>Filtered divisions: ${filtered.length}</p>
+                <ul>
+                    ${filtered.map(d => `<li>Division ${d.division_id} - ${d.division_status}</li>`).join('')}
+                </ul>
+            `;
+        }
+    </script>
+</body>
+</html>
