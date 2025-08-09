@@ -33,7 +33,8 @@
       "Bash(sed:*)",
       "Bash(open roster_cohort_matrix_fixed_20250731_004408.html)",
       "Bash(open test_filter.html)",
-      "Bash(echo:*)"
+      "Bash(echo:*)",
+      "Bash(PYTHONPATH=. python shadcn_style_matrix_with_deltas.py 167085)"
     ],
     "deny": []
   }
