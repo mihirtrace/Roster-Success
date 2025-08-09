@@ -16,6 +16,7 @@ import json
 from datetime import datetime
 from dotenv import load_dotenv
 from collections import defaultdict
+from team_counter import TeamCounter, count_divisions, get_cohort_label
 
 # Load environment variables
 load_dotenv()
@@ -203,70 +204,13 @@ def fetch_division_teams_from_mysql(mysql_conn, division_ids):
     return division_teams
 
 def fetch_apps_family_counts_from_mysql(mysql_conn, division_ids):
-    """Fetch Apps method family counts from MySQL"""
+    """Fetch family counts from MySQL using centralized module"""
     if not division_ids:
         return {}
     
-    cursor = mysql_conn.cursor()
-    
-    # Create placeholders
-    placeholders = ','.join(['%s'] * len(division_ids))
-    
-    # Apps method query adapted for MySQL
-    query = f"""
-    SELECT 
-        division_id,
-        SUM(family_count) as num_families_apps
-    FROM (
-        -- Part 1: Count non-dummy players
-        SELECT 
-            dt.division_id,
-            COUNT(DISTINCT u.user_id) as family_count
-        FROM division_teams dt
-        INNER JOIN team_players tp ON dt.team_id = tp.team_id
-        INNER JOIN users u ON tp.user_id = u.user_id
-        WHERE dt.division_id IN ({placeholders})
-        AND tp.is_active = 1
-        AND tp.is_follower = 0
-        AND u.email NOT LIKE 'dummy%%@traceup.com'
-        AND u.email NOT LIKE 'web-app%%@traceup.com'
-        GROUP BY dt.division_id
-        
-        UNION ALL
-        
-        -- Part 2: For dummy players, count their first parent (MIN)
-        SELECT 
-            dt.division_id,
-            COUNT(DISTINCT parents.user_id) as family_count
-        FROM division_teams dt
-        INNER JOIN team_players tp ON dt.team_id = tp.team_id
-        INNER JOIN users players ON tp.user_id = players.user_id
-        LEFT JOIN (
-            SELECT user_id, MIN(related_user_id) AS related_user_id
-            FROM user_relationships
-            GROUP BY user_id
-        ) ur ON players.user_id = ur.user_id
-        LEFT JOIN users parents ON ur.related_user_id = parents.user_id
-        WHERE dt.division_id IN ({placeholders})
-        AND tp.is_active = 1
-        AND tp.is_follower = 0
-        AND (players.email LIKE 'dummy%%@traceup.com' OR players.email LIKE 'web-app%%@traceup.com')
-        AND parents.user_id IS NOT NULL
-        GROUP BY dt.division_id
-    ) family_counts
-    GROUP BY division_id
-    """
-    
-    # Execute with division_ids twice (for both parts of the UNION)
-    cursor.execute(query, division_ids + division_ids)
-    results = cursor.fetchall()
-    cursor.close()
-    
-    apps_counts = {}
-    for row in results:
-        apps_counts[row[0]] = int(row[1]) if row[1] is not None else 0
-    
-    return apps_counts
+    # Use the centralized counter with existing connection
+    with TeamCounter(connection=mysql_conn) as counter:
+        return counter.count_division_rosters(division_ids, method='family')
 
 def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     """Fetch tracked actions flags from MySQL"""
@@ -488,17 +432,8 @@ def fetch_complete_data_with_both_methods():
         mysql_conn.close()
 
 def get_family_cohort(num_families):
-    """Convert family count to cohort string"""
-    if num_families == 0:
-        return '0 families'
-    elif 1 <= num_families <= 2:
-        return '1-2 families'
-    elif 3 <= num_families <= 4:
-        return '3-4 families'
-    elif 5 <= num_families <= 6:
-        return '5-6 families'
-    else:
-        return '7+ families'
+    """Convert family count to cohort string - uses centralized function"""
+    return get_cohort_label(num_families, method='family')
 
 # Keep the original function name for backward compatibility
 def fetch_complete_data_with_filters():

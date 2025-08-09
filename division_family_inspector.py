@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Division Family Inspector - Uses exact same SQL logic as data_fetcher.py
-Focuses specifically on family counting methods for detailed analysis
+Division Roster Inspector - Uses exact same SQL logic as data_fetcher.py
+Focuses specifically on roster player counting methods for detailed analysis
 """
 
 import psycopg2
@@ -12,12 +12,13 @@ import sys
 from datetime import datetime
 from dotenv import load_dotenv
 from collections import defaultdict
+from team_counter import TeamCounter, get_cohort_label
 
 # Load environment variables
 load_dotenv()
 
-class DivisionFamilyInspector:
-    """Inspect family counting for a single division using data_fetcher logic"""
+class DivisionRosterInspector:
+    """Inspect roster player counting for a single division using data_fetcher logic"""
     
     def __init__(self):
         self.mysql_conn = None
@@ -70,7 +71,7 @@ class DivisionFamilyInspector:
         self.division_id = division_id
         
         print(f"\n{'='*80}")
-        print(f"DIVISION FAMILY INSPECTOR - Division ID: {division_id}")
+        print(f"DIVISION ROSTER INSPECTOR - Division ID: {division_id}")
         print(f"{'='*80}")
         
         # Run queries in same order as data_fetcher
@@ -177,10 +178,19 @@ class DivisionFamilyInspector:
         return teams
     
     def fetch_apps_family_count_from_mysql(self):
-        """Fetch Apps method family count - EXACT same query as data_fetcher"""
+        """Fetch family count using centralized module"""
         print(f"\n{'='*60}")
-        print("MYSQL: Apps Family Count Method")
+        print("MYSQL: Family Count Method")
         print(f"{'='*60}")
+        
+        # Use the centralized counter
+        with TeamCounter(connection=self.mysql_conn) as counter:
+            # Get counts for this division
+            division_counts = counter.count_division_rosters([self.division_id], method='family')
+            family_count = division_counts.get(self.division_id, 0)
+            
+            # Also get detailed breakdown for a single team (if needed for display)
+            # We'll still show the detailed query results for transparency
         
         cursor = self.mysql_conn.cursor(dictionary=True)
         
@@ -278,28 +288,27 @@ class DivisionFamilyInspector:
         combined_query = """
         SELECT 
             division_id,
-            SUM(family_count) as num_families_apps
+            COUNT(DISTINCT person_id) as num_roster_players
         FROM (
-            -- Part 1: Count non-dummy players
+            -- Part 1: Count individual non-dummy players (real players)
             SELECT 
                 dt.division_id,
-                COUNT(DISTINCT u.user_id) as family_count
+                players.user_id as person_id
             FROM division_teams dt
             INNER JOIN team_players tp ON dt.team_id = tp.team_id
-            INNER JOIN users u ON tp.user_id = u.user_id
+            INNER JOIN users players ON tp.user_id = players.user_id
             WHERE dt.division_id = %s
             AND tp.is_active = 1
             AND tp.is_follower = 0
-            AND u.email NOT LIKE 'dummy%%@traceup.com'
-            AND u.email NOT LIKE 'web-app%%@traceup.com'
-            GROUP BY dt.division_id
+            AND players.email NOT LIKE 'dummy%%@traceup.com'
+            AND players.email NOT LIKE 'web-app%%@traceup.com'
             
             UNION ALL
             
-            -- Part 2: For dummy players, count their first parent (MIN)
+            -- Part 2: For dummy players, count their first parent (representing the dummy child)
             SELECT 
                 dt.division_id,
-                COUNT(DISTINCT parents.user_id) as family_count
+                parents.user_id as person_id
             FROM division_teams dt
             INNER JOIN team_players tp ON dt.team_id = tp.team_id
             INNER JOIN users players ON tp.user_id = players.user_id
@@ -314,34 +323,33 @@ class DivisionFamilyInspector:
             AND tp.is_follower = 0
             AND (players.email LIKE 'dummy%%@traceup.com' OR players.email LIKE 'web-app%%@traceup.com')
             AND parents.user_id IS NOT NULL
-            GROUP BY dt.division_id
-        ) family_counts
+        ) roster_counts
         GROUP BY division_id
         """
         
         cursor.execute(combined_query, (self.division_id, self.division_id))
         result = cursor.fetchone()
         
-        if result and result['num_families_apps'] is not None:
-            total_from_query = int(result['num_families_apps'])
+        if result and result['num_roster_players'] is not None:
+            total_from_query = int(result['num_roster_players'])
         else:
             total_from_query = 0
         
         # Manual calculation for verification
-        total_families_manual = len(non_dummy_players) + len(unique_parents)
+        total_roster_manual = len(non_dummy_players) + len(unique_parents)
         
-        print(f"\nApps Method Summary:")
-        print(f"  Non-dummy players: {len(non_dummy_players)}")
-        print(f"  Unique parents of dummies: {len(unique_parents)}")
-        print(f"  Total families (manual): {total_families_manual}")
-        print(f"  Total families (query): {total_from_query}")
+        print(f"\nRoster Count Summary:")
+        print(f"  Real players on roster: {len(non_dummy_players)}")
+        print(f"  Dummy players (via parents): {len(unique_parents)}")
+        print(f"  Total roster (manual): {total_roster_manual}")
+        print(f"  Total roster (query): {total_from_query}")
         
-        if total_families_manual != total_from_query:
-            print(f"  ⚠️  WARNING: Manual count ({total_families_manual}) differs from query ({total_from_query})")
+        if total_roster_manual != total_from_query:
+            print(f"  ⚠️  WARNING: Manual count ({total_roster_manual}) differs from query ({total_from_query})")
         
         # Calculate cohort using same logic
         cohort = self.get_family_cohort(total_from_query)
-        print(f"  Family Cohort (Apps): {cohort}")
+        print(f"  Roster Cohort: {cohort}")
         
         cursor.close()
         return {
@@ -455,17 +463,8 @@ class DivisionFamilyInspector:
         return results
     
     def get_family_cohort(self, num_families):
-        """Convert family count to cohort string - EXACT same logic as data_fetcher"""
-        if num_families == 0:
-            return '0 families'
-        elif 1 <= num_families <= 2:
-            return '1-2 families'
-        elif 3 <= num_families <= 4:
-            return '3-4 families'
-        elif 5 <= num_families <= 6:
-            return '5-6 families'
-        else:
-            return '7+ families'
+        """Convert family count to cohort string - uses centralized function"""
+        return get_cohort_label(num_families, method='family')
     
     def print_summary(self, division_data, teams, apps_family_count, tracked_actions):
         """Print final summary"""
@@ -478,15 +477,14 @@ class DivisionFamilyInspector:
         print(f"Number of Games: {division_data['num_games']}")
         print(f"Number of Teams: {len(teams)}")
         
-        print(f"\nFamily Counts:")
-        print(f"  Juan Method (Redshift): {division_data['num_families_juan']}")
-        print(f"  Apps Method (MySQL query): {apps_family_count['total_families_query']}")
-        print(f"  Apps Method (MySQL manual): {apps_family_count['total_families_manual']}")
-        print(f"  Difference (Juan vs Apps query): {abs(division_data['num_families_juan'] - apps_family_count['total_families_query'])}")
+        print(f"\nRoster Counts:")
+        print(f"  Juan Method (Redshift families): {division_data['num_families_juan']}")
+        print(f"  Roster Method (MySQL query): {apps_family_count['total_families_query']}")
+        print(f"  Roster Method (MySQL manual): {apps_family_count['total_families_manual']}")
         
-        print(f"\nFamily Cohorts:")
-        print(f"  Juan: {self.get_family_cohort(division_data['num_families_juan'])}")
-        print(f"  Apps: {apps_family_count['cohort']}")
+        print(f"\nRoster Cohorts:")
+        print(f"  Juan (as families): {division_data['num_families_juan']}")
+        print(f"  Roster Players: {apps_family_count['cohort']}")
         
         print(f"\nTracked Actions Flags:")
         for action, value in tracked_actions.items():
@@ -501,7 +499,7 @@ def main():
     
     division_id = sys.argv[1]
     
-    inspector = DivisionFamilyInspector()
+    inspector = DivisionRosterInspector()
     
     try:
         inspector.connect_databases()
