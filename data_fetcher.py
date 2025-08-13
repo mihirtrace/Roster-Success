@@ -113,9 +113,10 @@ def fetch_divisions_from_redshift(redshift_conn):
         CASE 
             WHEN d.channels = 'Bulk' THEN true
             ELSE false
-        END as is_bulk
+        END as is_bulk,
+        d.max_total_playerfocus_quantity
     FROM dbt_prod.flex_watch_divisions_over_games d
-    WHERE d.division_creation_time >= '2025-06-01'
+    WHERE d.division_creation_time >= '2025-02-01'
     """
     
     cursor = redshift_conn.cursor()
@@ -132,7 +133,8 @@ def fetch_divisions_from_redshift(redshift_conn):
             'num_families_juan': row[3],
             'game_status': row[4],
             'first_game_date': row[5],
-            'is_bulk': row[6]
+            'is_bulk': row[6],
+            'max_total_playerfocus_quantity': row[7]
         }
     
     return divisions
@@ -212,6 +214,39 @@ def fetch_apps_family_counts_from_mysql(mysql_conn, division_ids):
     with TeamCounter(connection=mysql_conn) as counter:
         return counter.count_division_rosters(division_ids, method='family')
 
+def fetch_division_logged_in_users_from_mysql(mysql_conn, division_ids):
+    """Fetch distinct logged-in users count for each division from MySQL"""
+    if not division_ids:
+        return {}
+    
+    cursor = mysql_conn.cursor()
+    
+    # Create placeholders for the query
+    placeholders = ','.join(['%s'] * len(division_ids))
+    
+    # Query to get distinct logged-in users for each division
+    query = f"""
+    SELECT 
+        dt.division_id,
+        COUNT(DISTINCT ta.acting_user_id) as distinct_logged_in_users
+    FROM division_teams dt
+    LEFT JOIN team_players tp ON dt.team_id = tp.team_id AND tp.is_active = 1
+    LEFT JOIN tracked_actions ta ON tp.user_id = ta.acting_user_id
+    WHERE dt.division_id IN ({placeholders})
+    GROUP BY dt.division_id
+    """
+    
+    cursor.execute(query, division_ids)
+    results = cursor.fetchall()
+    cursor.close()
+    
+    # Create dictionary with logged-in users count
+    division_logged_users = {}
+    for row in results:
+        division_logged_users[row[0]] = row[1] or 0
+    
+    return division_logged_users
+
 def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     """Fetch tracked actions flags from MySQL"""
     if not division_ids:
@@ -230,7 +265,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     INNER JOIN tracked_actions ta ON tp.user_id = ta.acting_user_id
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Owner Onboarding Flow'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query1, division_ids)
     owner_onboarding = set(row[0] for row in cursor.fetchall())
@@ -244,7 +279,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Owner Onboarding Flow'
     AND ta.action_name = 'Step Visited: Download App'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query2, division_ids)
     finished_onboarding = set(row[0] for row in cursor.fetchall())
@@ -258,7 +293,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Owner Onboarding Flow'
     AND ta.action_name LIKE '%%Players Added%%'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query3, division_ids)
     added_players_onboarding = set(row[0] for row in cursor.fetchall())
@@ -272,7 +307,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Team Page'
     AND ta.action_name LIKE '%%Players Added%%'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query4, division_ids)
     added_players_team_page = set(row[0] for row in cursor.fetchall())
@@ -283,7 +318,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     FROM tracked_actions
     WHERE acting_division_id IN ({placeholders})
     AND action_category = 'Owner Onboarding Bot'
-    AND creation_time >= '2025-06-01'
+    AND creation_time >= '2025-02-01'
     """
     cursor.execute(query5, division_ids)
     bot_contacted = set(row[0] for row in cursor.fetchall())
@@ -295,7 +330,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     INNER JOIN tracked_actions ta ON dtm.team_id = ta.target_team_id
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Lock Games Modal'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query6, division_ids)
     lock_games_modal = set(row[0] for row in cursor.fetchall())
@@ -309,7 +344,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Owner Onboarding Flow'
     AND ta.action_group = 'A'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query7, division_ids)
     onboarding_a = set(row[0] for row in cursor.fetchall())
@@ -323,7 +358,7 @@ def fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids):
     WHERE dtm.division_id IN ({placeholders})
     AND ta.action_category = 'Owner Onboarding Flow'
     AND ta.action_group = 'B'
-    AND ta.creation_time >= '2025-06-01'
+    AND ta.creation_time >= '2025-02-01'
     """
     cursor.execute(query8, division_ids)
     onboarding_b = set(row[0] for row in cursor.fetchall())
@@ -376,7 +411,13 @@ def fetch_complete_data_with_both_methods():
             fetch_tracked_actions_flags_from_mysql(mysql_conn, division_ids)
         spinner.stop()
         
-        # 5. Combine all data
+        # 6. Fetch logged-in users count from MySQL
+        spinner = Spinner("Fetching logged-in users from MySQL")
+        spinner.start()
+        division_logged_users = fetch_division_logged_in_users_from_mysql(mysql_conn, division_ids)
+        spinner.stop()
+        
+        # 7. Combine all data
         all_divisions = []
         for division_id, div_data in divisions.items():
             # Format week
@@ -386,8 +427,8 @@ def fetch_complete_data_with_both_methods():
                 week_date = div_data['first_game_week']
                 week_str = week_date.strftime('%m/%d')
                 
-                # Skip weeks before 6/9 (June 9th)
-                if week_date < datetime(2025, 6, 9):
+                # Skip weeks before 3/17 (March 17th) - earliest actual game week
+                if week_date < datetime(2025, 3, 17):
                     continue
             
             # Get family counts
@@ -422,6 +463,8 @@ def fetch_complete_data_with_both_methods():
                 'onboarding_a': division_id in onboarding_a,
                 'onboarding_b': division_id in onboarding_b,
                 'is_bulk': div_data['is_bulk'],
+                'max_total_playerfocus_quantity': div_data['max_total_playerfocus_quantity'],
+                'logged_in_users': division_logged_users.get(division_id, 0),
                 'teams': teams
             })
         
