@@ -140,9 +140,9 @@ def fetch_divisions_from_redshift(redshift_conn):
     return divisions
 
 def fetch_division_status_from_mysql(mysql_conn, division_ids):
-    """Fetch division content_access status from MySQL"""
+    """Fetch division content_access status and num_subs from MySQL"""
     if not division_ids:
-        return {}
+        return {}, {}
     
     cursor = mysql_conn.cursor()
     
@@ -151,7 +151,8 @@ def fetch_division_status_from_mysql(mysql_conn, division_ids):
     query = f"""
     SELECT 
         division_id,
-        content_access
+        content_access,
+        num_subs
     FROM divisions
     WHERE division_id IN ({placeholders})
     """
@@ -160,17 +161,23 @@ def fetch_division_status_from_mysql(mysql_conn, division_ids):
     results = cursor.fetchall()
     cursor.close()
     
-    # Create dictionary with status
+    # Create dictionaries with status and num_subs
     division_status = {}
+    division_num_subs = {}
     for row in results:
+        division_id = row[0]
         content_access = row[1]
+        num_subs = row[2] if row[2] is not None else 0
+        
         # Active if auto_allowed or manual_allowed, Inactive otherwise
         if content_access in ['auto_allowed', 'manual_allowed']:
-            division_status[row[0]] = 'active'
+            division_status[division_id] = 'active'
         else:
-            division_status[row[0]] = 'inactive'
+            division_status[division_id] = 'inactive'
+            
+        division_num_subs[division_id] = num_subs
     
-    return division_status
+    return division_status, division_num_subs
 
 def fetch_division_teams_from_mysql(mysql_conn, division_ids):
     """Fetch division teams mapping from MySQL"""
@@ -386,10 +393,10 @@ def fetch_complete_data_with_both_methods():
         division_ids = list(divisions.keys())
         print(f"Found {len(division_ids)} divisions")
         
-        # 2. Fetch division status from MySQL
+        # 2. Fetch division status and num_subs from MySQL
         spinner = Spinner("Fetching division status from MySQL")
         spinner.start()
-        division_status = fetch_division_status_from_mysql(mysql_conn, division_ids)
+        division_status, division_num_subs = fetch_division_status_from_mysql(mysql_conn, division_ids)
         spinner.stop()
         
         # 3. Fetch division teams from MySQL
@@ -439,8 +446,14 @@ def fetch_complete_data_with_both_methods():
             family_cohort_juan = get_family_cohort(num_families_juan)
             family_cohort_apps = get_family_cohort(num_families_apps)
             
-            # Get teams
+            # Get teams and add division-level data to each team
             teams = division_teams.get(division_id, [])
+            # Add division-level data to each team for display purposes
+            for team in teams:
+                team['num_subs'] = division_num_subs.get(division_id, 0)
+                team['num_families_juan'] = num_families_juan
+                team['num_families_apps'] = num_families_apps
+                team['num_games'] = div_data['num_games']
             
             all_divisions.append({
                 'division_id': division_id,
@@ -465,6 +478,7 @@ def fetch_complete_data_with_both_methods():
                 'is_bulk': div_data['is_bulk'],
                 'max_total_playerfocus_quantity': div_data['max_total_playerfocus_quantity'],
                 'logged_in_users': division_logged_users.get(division_id, 0),
+                'num_subs': division_num_subs.get(division_id, 0),
                 'teams': teams
             })
         
